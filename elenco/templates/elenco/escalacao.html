@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Escalação do Corinthians</title>
+    <style>
+        :root {
+            --preto: #000000;
+            --branco: #ffffff;
+            --fundo: #ededed;
+            --cinza: #6a6a6a;
+            --linha: #d0d0d0;
+            --erro: #c8102e;
+            --ok: #226d96;
+            --titulo: Impact, "Arial Narrow Bold", "Arial Black", sans-serif;
+            --texto: "Segoe UI", Roboto, Arial, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: var(--texto); background: var(--fundo); color: var(--preto); }
+
+        header {
+            background: var(--preto);
+            color: var(--branco);
+            padding: 30px 20px 26px;
+            border-bottom: 6px solid var(--branco);
+            outline: 2px solid var(--preto);
+        }
+        .conteudo { max-width: 1280px; margin: 0 auto; }
+        header h1 {
+            font-family: var(--titulo);
+            font-weight: normal;
+            font-size: clamp(2.2rem, 7vw, 4rem);
+            line-height: 0.95;
+            letter-spacing: 1px;
+            margin: 0;
+        }
+        header p { margin: 10px 0 0; color: #bdbdbd; }
+        header a { color: var(--branco); font-weight: 600; }
+
+        .layout {
+            display: grid;
+            grid-template-columns: 250px minmax(0, 1fr) 320px;
+            gap: 20px;
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 24px 20px 50px;
+            align-items: start;
+        }
+        .painel { background: var(--branco); border: 2px solid var(--preto); padding: 16px; }
+        .painel h2 {
+            font-family: var(--titulo);
+            font-weight: normal;
+            font-size: 1.4rem;
+            letter-spacing: 0.5px;
+            margin: 0 0 10px;
+        }
+        .painel section + section { margin-top: 18px; }
+        .grade2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .grade3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+
+        .btn {
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+            border: 2px solid var(--preto);
+            background: var(--branco);
+            color: var(--preto);
+            padding: 9px 8px;
+        }
+        .btn:hover:not(:disabled) { background: #e2e2e2; }
+        .btn[aria-pressed="true"] { background: var(--preto); color: var(--branco); }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn:focus-visible, .slot:focus-visible .disco, .reserva:focus-visible {
+            outline: 3px solid var(--erro);
+            outline-offset: 2px;
+        }
+
+        .legenda { font-size: 0.9rem; color: var(--cinza); display: grid; gap: 8px; }
+        .legenda div { display: flex; align-items: center; gap: 8px; }
+        .amostra { width: 20px; height: 20px; border-radius: 50%; flex: none; }
+        .amostra.tit { background: var(--preto); }
+        .amostra.vaga { border: 2px dashed var(--cinza); }
+        .amostra.pode { background: var(--branco); border: 2px solid var(--preto); box-shadow: 0 0 0 3px #bbb; }
+
+        /* Centro */
+        .barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+        .barra strong { font-family: var(--titulo); font-weight: normal; font-size: 1.5rem; letter-spacing: 0.5px; }
+        .botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+        .mensagem {
+            min-height: 46px;
+            margin: 10px 0 14px;
+            padding: 10px 12px;
+            border-left: 6px solid var(--cinza);
+            background: var(--branco);
+            font-weight: 600;
+        }
+        .mensagem.ok { border-color: var(--ok); }
+        .mensagem.erro { border-color: var(--erro); color: var(--erro); }
+
+        .campo {
+            container-type: inline-size;
+            position: relative;
+            width: 100%;
+            max-width: 540px;
+            margin: 0 auto;
+            aspect-ratio: 68 / 105;
+            border: 3px solid var(--preto);
+            background: repeating-linear-gradient(180deg,
+                #62666b 0, #62666b 7.1428%, #787d82 7.1428%, #787d82 14.2857%);
+        }
+        .campo svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+        #slots { position: absolute; inset: 0; }
+
+        .slot {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            width: clamp(52px, 17cqw, 92px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            background: none;
+            border: 0;
+            padding: 0;
+            color: var(--branco);
+            cursor: pointer;
+            font-family: var(--texto);
+        }
+        .disco {
+            width: clamp(30px, 8.6cqw, 48px);
+            aspect-ratio: 1;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--preto);
+            color: var(--branco);
+            border: 2px solid var(--branco);
+            font-family: var(--titulo);
+            font-size: clamp(14px, 4cqw, 22px);
+        }
+        .slot.vazia .disco {
+            background: rgba(0, 0, 0, 0.15);
+            border: 2px dashed rgba(255, 255, 255, 0.9);
+            font-family: var(--texto);
+            font-weight: 700;
+            font-size: clamp(9px, 2.4cqw, 12px);
+        }
+        .papel { font-size: clamp(8px, 2cqw, 11px); font-weight: 700; color: #ececec; }
+        .nome-campo {
+            font-size: clamp(9px, 2.3cqw, 12px);
+            font-weight: 700;
+            background: var(--preto);
+            padding: 1px 5px;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .slot.compat .disco { box-shadow: 0 0 0 4px var(--branco), 0 0 0 7px rgba(0, 0, 0, 0.6); }
+        .slot.selecionada .disco { box-shadow: 0 0 0 4px var(--branco), 0 0 0 8px var(--preto); }
+        .slot.inativa { opacity: 0.4; }
+
+        /* Reservas */
+        .dir { max-height: calc(100vh - 24px); overflow-y: auto; position: sticky; top: 12px; }
+        .dir h3 { font-size: 0.95rem; margin: 16px 0 6px; color: var(--cinza); }
+        .dir h2 span { color: var(--cinza); font-family: var(--texto); font-size: 1rem; }
+        .lista { display: grid; gap: 6px; }
+        .reserva {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            text-align: left;
+            font: inherit;
+            cursor: pointer;
+            border: 2px solid var(--linha);
+            background: var(--branco);
+            padding: 8px 10px;
+        }
+        .reserva:hover { border-color: var(--preto); }
+        .reserva .num {
+            font-family: var(--titulo);
+            font-size: 1.5rem;
+            min-width: 2.2ch;
+            text-align: center;
+            background: var(--fundo);
+            padding: 2px 4px;
+        }
+        .reserva .nome { font-weight: 700; display: block; }
+        .reserva .pos { font-size: 0.85rem; color: var(--cinza); }
+        .reserva.selecionado { border-color: var(--preto); background: var(--preto); color: var(--branco); }
+        .reserva.selecionado .pos { color: #cfcfcf; }
+        .reserva.selecionado .num { background: var(--branco); color: var(--preto); }
+        .reserva.compat { border-color: var(--preto); box-shadow: 0 0 0 3px #bbb; }
+        .reserva.inativa { opacity: 0.4; }
+        .vazio-lista { color: var(--cinza); margin: 6px 0; }
+
+        @media (max-width: 1050px) {
+            .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+            .esq { grid-column: 1 / -1; }
+            .dir { position: static; max-height: none; }
+        }
+        @media (max-width: 720px) {
+            .layout { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="conteudo">
+            <h1>Escalação do Corinthians</h1>
+            <p>Escolha a formação e monte o time titular com os jogadores cadastrados.</p>
+            <p><a href="/">Cadastro de jogadores</a></p>
+        </div>
+    </header>
+
+    <main class="layout">
+        <aside class="painel esq">
+            <section>
+                <h2>Time</h2>
+                <div class="grade2" id="times"></div>
+            </section>
+            <section>
+                <h2>Formação</h2>
+                <div class="grade3" id="formacoes"></div>
+            </section>
+            <section class="legenda">
+                <div><span class="amostra tit"></span> Titular escalado</div>
+                <div><span class="amostra vaga"></span> Vaga sem jogador</div>
+                <div><span class="amostra pode"></span> Pode ocupar a posição</div>
+            </section>
+        </aside>
+
+        <section class="centro">
+            <div class="barra">
+                <strong id="contagem-titulares"></strong>
+                <div class="botoes">
+                    <button type="button" class="btn" id="btn-desfazer">Desfazer</button>
+                    <button type="button" class="btn" id="btn-tirar">Tirar do campo</button>
+                    <button type="button" class="btn" id="btn-auto">Escalação automática</button>
+                </div>
+            </div>
+            <p id="mensagem" class="mensagem" role="status" aria-live="polite"></p>
+
+            <div class="campo">
+                <svg viewBox="0 0 68 105" preserveAspectRatio="none" aria-hidden="true">
+                    <g fill="none" stroke="#f1f1f1" stroke-width="0.35" stroke-linejoin="round">
+                        <rect x="0.5" y="0.5" width="67" height="104"/>
+                        <line x1="0.5" y1="52.5" x2="67.5" y2="52.5"/>
+                        <circle cx="34" cy="52.5" r="9.15"/>
+                        <rect x="13.84" y="0.5" width="40.32" height="16"/>
+                        <rect x="13.84" y="88.5" width="40.32" height="16"/>
+                        <rect x="24.84" y="0.5" width="18.32" height="5"/>
+                        <rect x="24.84" y="99.5" width="18.32" height="5"/>
+                        <path d="M26.69 16.5 A9.15 9.15 0 0 0 41.31 16.5"/>
+                        <path d="M26.69 88.5 A9.15 9.15 0 0 1 41.31 88.5"/>
+                        <path d="M0.5 2 A1.5 1.5 0 0 0 2 0.5"/>
+                        <path d="M66 0.5 A1.5 1.5 0 0 0 67.5 2"/>
+                        <path d="M2 104.5 A1.5 1.5 0 0 0 0.5 103"/>
+                        <path d="M67.5 103 A1.5 1.5 0 0 0 66 104.5"/>
+                    </g>
+                    <circle cx="34" cy="52.5" r="0.6" fill="#f1f1f1"/>
+                    <circle cx="34" cy="11" r="0.5" fill="#f1f1f1"/>
+                    <circle cx="34" cy="94" r="0.5" fill="#f1f1f1"/>
+                </svg>
+                <div id="slots"></div>
+            </div>
+        </section>
+
+        <aside class="painel dir">
+            <h2>Reservas <span id="contagem-reservas"></span></h2>
+            <div id="reservas"></div>
+        </aside>
+    </main>
+
+    <script>
+        /* =====================================================
+           1) LÓGICA DA ESCALAÇÃO (não mexe na tela)
+           ===================================================== */
+        const API = "/api/jogadores/";
+        const FORMACOES = ["4-3-3", "4-4-2", "4-2-3-1", "4-2-4", "3-5-2", "5-3-2", "4-5-1", "3-4-3"];
+        const NOMES_TIMES = { masculino: "Masculino", feminino: "Feminino" };
+
+        // Cada posição do campo aceita apenas jogadores de uma categoria do cadastro.
+        const CATEGORIA = {
+            GOL: "Goleiro(a)", ZAG: "Zagueiro(a)", LE: "Lateral", LD: "Lateral",
+            VOL: "Meio-Campista", MC: "Meio-Campista", MEI: "Meio-Campista",
+            ME: "Meio-Campista", MD: "Meio-Campista",
+            PE: "Atacante", PD: "Atacante", CA: "Atacante",
+        };
+        const ORDEM = ["Goleiro(a)", "Zagueiro(a)", "Lateral", "Meio-Campista", "Atacante"];
+        const PLURAL = {
+            "Goleiro(a)": "Goleiros(as)", "Zagueiro(a)": "Zagueiros(as)", "Lateral": "Laterais",
+            "Meio-Campista": "Meio-campistas", "Atacante": "Atacantes",
+            "Outras posições": "Outras posições",
+        };
+
+        function papeisDaLinha(tipo, n, ctx) {
+            if (tipo === "defesa") {
+                if (n <= 3) return Array(n).fill("ZAG");
+                return ["LE", ...Array(n - 2).fill("ZAG"), "LD"];
+            }
+            if (tipo === "ataque") {
+                if (n <= 2) return Array(n).fill("CA");
+                return ["PE", ...Array(n - 2).fill("CA"), "PD"];
+            }
+            const varias = ctx.linhasMeio > 1;
+            if (n === 1) return [ctx.primeira && varias ? "VOL" : "MEI"];
+            if (n === 2) return ctx.primeira && varias ? ["VOL", "VOL"] : ["MC", "MC"];
+            if (n === 3) return varias && !ctx.primeira ? ["ME", "MEI", "MD"] : ["MC", "VOL", "MC"];
+            // 4 ou mais: com 3 zagueiros, as laterais jogam no meio-campo (alas)
+            const lados = ctx.defensores === 3 ? ["LE", "LD"] : ["ME", "MD"];
+            const centro = n - 2;
+            const meio = centro === 3 ? ["MC", "VOL", "MC"] : Array(centro).fill("MC");
+            return [lados[0], ...meio, lados[1]];
+        }
+
+        // Gera as posições (papel, categoria e coordenadas em %) a partir do texto da formação.
+        function gerarPosicoes(formacao) {
+            const linhas = formacao.split("-").map(Number);
+            const ctx = { defensores: linhas[0], linhasMeio: linhas.length - 2 };
+            const posicoes = [{ chave: "gol", papel: "GOL", categoria: CATEGORIA.GOL, x: 50, y: 90 }];
+            linhas.forEach((n, i) => {
+                const tipo = i === 0 ? "defesa" : i === linhas.length - 1 ? "ataque" : "meio";
+                const papeis = papeisDaLinha(tipo, n, { ...ctx, primeira: i === 1 });
+                const y = 77 - i * (60 / (linhas.length - 1));
+                papeis.forEach((papel, j) => {
+                    posicoes.push({
+                        chave: i + "-" + j, papel, categoria: CATEGORIA[papel],
+                        x: ((j + 0.5) / n) * 100, y,
+                    });
+                });
+            });
+            return posicoes;
+        }
+
+        // Preenche as vagas livres com o primeiro candidato compatível que ainda não foi usado.
+        function preencher(posicoes, escalacao, candidatos) {
+            const nova = { ...escalacao };
+            const usados = new Set(Object.values(nova));
+            for (const pos of posicoes) {
+                if (nova[pos.chave] !== undefined) continue;
+                const achado = candidatos.find((j) => !usados.has(j.id) && j.posicao === pos.categoria);
+                if (achado) {
+                    nova[pos.chave] = achado.id;
+                    usados.add(achado.id);
+                }
+            }
+            return nova;
+        }
+
+        function novoTime() {
+            return { formacao: "4-3-3", escalacao: {}, historico: [] };
+        }
+
+        const estado = {
+            time: "masculino",
+            jogadores: [],
+            porTime: { masculino: novoTime(), feminino: novoTime() },
+            selecao: null,   // { tipo: "jogador", id } ou { tipo: "posicao", chave }
+            mensagem: null,  // { tipo: "ok" | "erro" | "info", texto }
+        };
+
+        const timeAtual = () => estado.porTime[estado.time];
+        const doTime = (time) => estado.jogadores.filter((j) => j.time === time);
+        const jogadorPorId = (id) => estado.jogadores.find((j) => j.id === id);
+        const posicoesDoTime = (t) => gerarPosicoes(t.formacao);
+        const idsTitulares = (t) => new Set(Object.values(t.escalacao));
+
+        function ordemCategoria(posicao) {
+            const i = ORDEM.indexOf(posicao);
+            return i < 0 ? ORDEM.length : i;
+        }
+
+        function reservasDoTime(time) {
+            const ids = idsTitulares(estado.porTime[time]);
+            return doTime(time)
+                .filter((j) => !ids.has(j.id))
+                .sort((a, b) => ordemCategoria(a.posicao) - ordemCategoria(b.posicao) || a.numero - b.numero);
+        }
+
+        // Ordem usada na escalação inicial: os marcados como titulares no cadastro vêm primeiro.
+        function candidatosPadrao(time) {
+            return doTime(time).slice().sort((a, b) => (b.titular - a.titular) || a.numero - b.numero);
+        }
+
+        function nomeCurto(j) {
+            const partes = j.nome.trim().split(/\s+/);
+            return partes.length > 2 ? partes[0] + " " + partes[partes.length - 1] : j.nome;
+        }
+
+        const dizer = (tipo, texto) => { estado.mensagem = { tipo, texto }; };
+
+        function guardarHistorico(t) {
+            t.historico.push({ formacao: t.formacao, escalacao: { ...t.escalacao } });
+            if (t.historico.length > 50) t.historico.shift();
+        }
+
+        function escalarAutomaticamente(time) {
+            const t = estado.porTime[time];
+            t.escalacao = preencher(posicoesDoTime(t), {}, candidatosPadrao(time));
+        }
+
+        function trocarFormacao(formacao) {
+            const t = timeAtual();
+            if (formacao === t.formacao) return;
+            guardarHistorico(t);
+            const atuais = posicoesDoTime(t)
+                .map((p) => jogadorPorId(t.escalacao[p.chave]))
+                .filter(Boolean);
+            t.formacao = formacao;
+            const novas = posicoesDoTime(t);
+            const mantidos = preencher(novas, {}, atuais);
+            t.escalacao = preencher(novas, mantidos, candidatosPadrao(estado.time));
+            estado.selecao = null;
+            const vagas = novas.length - Object.keys(t.escalacao).length;
+            dizer("ok", "Formação " + formacao + " aplicada. Os titulares foram redistribuídos nas novas posições."
+                + (vagas ? " Faltam jogadores compatíveis para " + vagas + " vaga(s)." : ""));
+        }
+
+        function colocar(jogador, pos) {
+            const t = timeAtual();
+            if (idsTitulares(t).has(jogador.id)) {
+                return dizer("erro", jogador.nome + " já está escalado.");
+            }
+            if (jogador.posicao !== pos.categoria) {
+                return dizer("erro", jogador.nome + " é " + jogador.posicao + " e não pode jogar de "
+                    + pos.papel + ". Essa posição é de " + pos.categoria + ".");
+            }
+            guardarHistorico(t);
+            const saiuId = t.escalacao[pos.chave];
+            t.escalacao[pos.chave] = jogador.id;
+            estado.selecao = null;
+            if (saiuId !== undefined) {
+                dizer("ok", jogador.nome + " entrou como " + pos.papel + " no lugar de "
+                    + jogadorPorId(saiuId).nome + ", que voltou para os reservas.");
+            } else {
+                dizer("ok", jogador.nome + " foi escalado como " + pos.papel + ".");
+            }
+        }
+
+        function clicarReserva(j) {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            if (sel && sel.tipo === "posicao") {
+                return colocar(j, posicoesDoTime(t).find((p) => p.chave === sel.chave));
+            }
+            if (sel && sel.tipo === "jogador" && sel.id === j.id) {
+                estado.selecao = null;
+                return dizer("info", "Seleção cancelada.");
+            }
+            const compativeis = posicoesDoTime(t).filter((p) => p.categoria === j.posicao);
+            if (!compativeis.length) {
+                estado.selecao = null;
+                return dizer("erro", ORDEM.includes(j.posicao)
+                    ? "A formação " + t.formacao + " não tem posição para " + j.posicao + "."
+                    : "A posição \"" + j.posicao + "\" de " + j.nome
+                      + " não está entre as opções do cadastro. Edite o jogador na tela de cadastro.");
+            }
+            estado.selecao = { tipo: "jogador", id: j.id };
+            const livres = compativeis.filter((p) => t.escalacao[p.chave] === undefined);
+            dizer("info", livres.length
+                ? "Escolha no campo a posição de " + j.nome + "."
+                : "Todas as vagas de " + j.posicao + " estão ocupadas. Clique em um titular destacado para substituí-lo.");
+        }
+
+        function clicarPosicao(pos) {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            if (sel && sel.tipo === "jogador") {
+                return colocar(jogadorPorId(sel.id), pos);
+            }
+            if (sel && sel.tipo === "posicao" && sel.chave === pos.chave) {
+                estado.selecao = null;
+                return dizer("info", "Seleção cancelada.");
+            }
+            estado.selecao = { tipo: "posicao", chave: pos.chave };
+            const ocupante = jogadorPorId(t.escalacao[pos.chave]);
+            const candidatos = reservasDoTime(estado.time).filter((j) => j.posicao === pos.categoria);
+            if (!candidatos.length) {
+                return dizer("erro", "Não há reservas de " + pos.categoria + " disponíveis para " + pos.papel + ".");
+            }
+            dizer("info", ocupante
+                ? "Escolha o reserva que entra no lugar de " + ocupante.nome + "."
+                : "Escolha um reserva de " + pos.categoria + " para a posição " + pos.papel + ".");
+        }
+
+        function tirarDoCampo() {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            if (!sel || sel.tipo !== "posicao" || t.escalacao[sel.chave] === undefined) return;
+            guardarHistorico(t);
+            const j = jogadorPorId(t.escalacao[sel.chave]);
+            delete t.escalacao[sel.chave];
+            estado.selecao = null;
+            dizer("ok", j.nome + " voltou para os reservas.");
+        }
+
+        function desfazer() {
+            const t = timeAtual();
+            const anterior = t.historico.pop();
+            if (!anterior) return;
+            t.formacao = anterior.formacao;
+            t.escalacao = anterior.escalacao;
+            estado.selecao = null;
+            dizer("ok", "Última alteração desfeita.");
+        }
+
+        /* =====================================================
+           2) APRESENTAÇÃO (desenha a tela a partir do estado)
+           ===================================================== */
+        function el(tag, classe, texto) {
+            const e = document.createElement(tag);
+            if (classe) e.className = classe;
+            if (texto !== undefined) e.textContent = texto;
+            return e;
+        }
+
+        function botao(texto, pressionado, aoClicar) {
+            const b = el("button", "btn", texto);
+            b.type = "button";
+            b.setAttribute("aria-pressed", pressionado);
+            b.onclick = aoClicar;
+            return b;
+        }
+
+        function renderTimes() {
+            const cont = document.getElementById("times");
+            cont.innerHTML = "";
+            for (const time in NOMES_TIMES) {
+                cont.appendChild(botao(NOMES_TIMES[time] + " (" + doTime(time).length + ")",
+                    time === estado.time, () => {
+                        estado.time = time;
+                        estado.selecao = null;
+                        estado.mensagem = null;
+                        render();
+                    }));
+            }
+        }
+
+        function renderFormacoes() {
+            const cont = document.getElementById("formacoes");
+            cont.innerHTML = "";
+            const atual = timeAtual().formacao;
+            for (const f of FORMACOES) {
+                cont.appendChild(botao(f, f === atual, () => { trocarFormacao(f); render(); }));
+            }
+        }
+
+        function renderCampo() {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            const jogSel = sel && sel.tipo === "jogador" ? jogadorPorId(sel.id) : null;
+            const cont = document.getElementById("slots");
+            cont.innerHTML = "";
+
+            for (const pos of posicoesDoTime(t)) {
+                const jogador = jogadorPorId(t.escalacao[pos.chave]);
+                const classes = ["slot", jogador ? "ocupada" : "vazia"];
+                if (sel && sel.tipo === "posicao" && sel.chave === pos.chave) classes.push("selecionada");
+                if (jogSel) classes.push(jogSel.posicao === pos.categoria ? "compat" : "inativa");
+
+                const b = el("button", classes.join(" "));
+                b.type = "button";
+                b.style.left = pos.x + "%";
+                b.style.top = pos.y + "%";
+                b.setAttribute("aria-label", jogador
+                    ? pos.papel + ": " + jogador.nome + ", camisa " + jogador.numero
+                    : pos.papel + ": vaga livre");
+                b.onclick = () => { clicarPosicao(pos); render(); };
+
+                b.appendChild(el("span", "disco", jogador ? jogador.numero : pos.papel));
+                if (jogador) {
+                    b.title = jogador.nome;
+                    b.appendChild(el("span", "papel", pos.papel));
+                    b.appendChild(el("span", "nome-campo", nomeCurto(jogador)));
+                } else {
+                    b.appendChild(el("span", "papel", "Vaga"));
+                }
+                cont.appendChild(b);
+            }
+        }
+
+        function renderReservas() {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            const cont = document.getElementById("reservas");
+            cont.innerHTML = "";
+            const lista = reservasDoTime(estado.time);
+            document.getElementById("contagem-reservas").textContent = "(" + lista.length + ")";
+
+            if (doTime(estado.time).length === 0) {
+                cont.appendChild(el("p", "vazio-lista",
+                    "Nenhum jogador cadastrado neste time. Cadastre jogadores na tela de cadastro."));
+                return;
+            }
+            if (lista.length === 0) {
+                cont.appendChild(el("p", "vazio-lista", "Todos os jogadores cadastrados estão escalados."));
+                return;
+            }
+
+            const grupos = {};
+            for (const j of lista) {
+                const k = ORDEM.includes(j.posicao) ? j.posicao : "Outras posições";
+                (grupos[k] = grupos[k] || []).push(j);
+            }
+            const posSel = sel && sel.tipo === "posicao"
+                ? posicoesDoTime(t).find((p) => p.chave === sel.chave) : null;
+
+            for (const k of [...ORDEM, "Outras posições"]) {
+                if (!grupos[k]) continue;
+                cont.appendChild(el("h3", "", PLURAL[k]));
+                const ul = el("div", "lista");
+                for (const j of grupos[k]) {
+                    const classes = ["reserva"];
+                    if (sel && sel.tipo === "jogador" && sel.id === j.id) classes.push("selecionado");
+                    if (posSel) classes.push(j.posicao === posSel.categoria ? "compat" : "inativa");
+                    const b = el("button", classes.join(" "));
+                    b.type = "button";
+                    b.onclick = () => { clicarReserva(j); render(); };
+                    const info = el("span");
+                    info.appendChild(el("span", "nome", j.nome));
+                    info.appendChild(el("span", "pos", j.posicao));
+                    b.append(el("span", "num", j.numero), info);
+                    ul.appendChild(b);
+                }
+                cont.appendChild(ul);
+            }
+        }
+
+        function renderBarra() {
+            const t = timeAtual();
+            const sel = estado.selecao;
+            const total = posicoesDoTime(t).length;
+            document.getElementById("contagem-titulares").textContent =
+                Object.keys(t.escalacao).length + "/" + total + " titulares";
+            document.getElementById("btn-desfazer").disabled = t.historico.length === 0;
+            document.getElementById("btn-tirar").disabled =
+                !(sel && sel.tipo === "posicao" && t.escalacao[sel.chave] !== undefined);
+
+            const m = document.getElementById("mensagem");
+            const msg = estado.mensagem || { tipo: "info",
+                texto: "Clique em um reserva ou em uma posição do campo para fazer uma substituição." };
+            m.className = "mensagem " + msg.tipo;
+            m.textContent = msg.texto;
+        }
+
+        function render() {
+            renderTimes();
+            renderFormacoes();
+            renderCampo();
+            renderReservas();
+            renderBarra();
+        }
+
+        document.getElementById("btn-desfazer").onclick = () => { desfazer(); render(); };
+        document.getElementById("btn-tirar").onclick = () => { tirarDoCampo(); render(); };
+        document.getElementById("btn-auto").onclick = () => {
+            const t = timeAtual();
+            guardarHistorico(t);
+            escalarAutomaticamente(estado.time);
+            estado.selecao = null;
+            dizer("ok", "Escalação montada automaticamente com os jogadores cadastrados.");
+            render();
+        };
+
+        async function iniciar() {
+            try {
+                const resposta = await fetch(API);
+                const dados = await resposta.json();
+                estado.jogadores = dados.jogadores;
+            } catch (erro) {
+                dizer("erro", "Não foi possível carregar os jogadores. Confira se o servidor está rodando.");
+            }
+            for (const time in NOMES_TIMES) escalarAutomaticamente(time);
+            const t = timeAtual();
+            const vagas = posicoesDoTime(t).length - Object.keys(t.escalacao).length;
+            if (!estado.mensagem && vagas > 0) {
+                dizer("info", "Faltam jogadores cadastrados compatíveis para " + vagas + " vaga(s) do time "
+                    + NOMES_TIMES[estado.time].toLowerCase() + ".");
+            }
+            render();
+        }
+
+        iniciar();
+    </script>
+</body>
+</html>

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Elenco do Corinthians</title>
+    <style>
+        :root {
+            --preto: #000000;
+            --branco: #ffffff;
+            --fundo: #ededed;
+            --cinza: #6a6a6a;
+            --linha: #d0d0d0;
+            --erro: #c8102e;
+            --titulo: Impact, "Arial Narrow Bold", "Arial Black", sans-serif;
+            --texto: "Segoe UI", Roboto, Arial, sans-serif;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: var(--texto); background: var(--fundo); color: var(--preto); }
+
+        header {
+            background: var(--preto);
+            color: var(--branco);
+            padding: 36px 20px 32px;
+            border-bottom: 6px solid var(--branco);
+            outline: 2px solid var(--preto);
+        }
+        .conteudo { max-width: 960px; margin: 0 auto; }
+        header h1 {
+            font-family: var(--titulo);
+            font-weight: normal;
+            font-size: clamp(2.6rem, 9vw, 5rem);
+            line-height: 0.95;
+            letter-spacing: 1px;
+            margin: 0;
+        }
+        header p { margin: 10px 0 0; color: #bdbdbd; font-size: 1.05rem; }
+
+        main { max-width: 960px; margin: 0 auto; padding: 28px 20px 60px; }
+
+        .painel { background: var(--branco); border: 2px solid var(--preto); padding: 20px; }
+        .painel h2, dialog h2 {
+            font-family: var(--titulo);
+            font-weight: normal;
+            font-size: 1.6rem;
+            letter-spacing: 0.5px;
+            margin: 0 0 14px;
+        }
+        form.linha { display: grid; grid-template-columns: 2fr 1.4fr 0.8fr 1.1fr auto; gap: 10px; }
+        input, select {
+            font: inherit;
+            padding: 11px 12px;
+            border: 2px solid var(--linha);
+            background: var(--branco);
+            min-width: 0;
+            width: 100%;
+        }
+        input:focus, select:focus { outline: none; border-color: var(--preto); }
+        button {
+            font: inherit;
+            cursor: pointer;
+            border: 2px solid var(--preto);
+            background: var(--branco);
+            color: var(--preto);
+            padding: 9px 14px;
+            font-weight: 600;
+        }
+        button:focus-visible { outline: 3px solid var(--erro); outline-offset: 2px; }
+        button.principal { background: var(--preto); color: var(--branco); padding: 11px 22px; }
+        button.principal:hover { background: #333; }
+        button.perigo { border-color: var(--erro); color: var(--erro); }
+        button.perigo:hover { background: var(--erro); color: var(--branco); }
+        .erro { color: var(--erro); font-weight: 600; margin: 12px 0 0; min-height: 1.2em; }
+
+        /* Abas dos times */
+        .abas { display: flex; margin: 34px 0 14px; border: 2px solid var(--preto); }
+        .aba {
+            flex: 1;
+            border: 0;
+            padding: 14px;
+            font-family: var(--titulo);
+            font-weight: normal;
+            font-size: 1.5rem;
+            letter-spacing: 0.5px;
+            background: var(--branco);
+            color: var(--preto);
+        }
+        .aba + .aba { border-left: 2px solid var(--preto); }
+        .aba[aria-pressed="true"] { background: var(--preto); color: var(--branco); }
+        #contagem { color: var(--cinza); margin: 0 0 14px; }
+
+        #lista {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+            gap: 16px;
+        }
+
+        .cartao {
+            background: var(--preto);
+            color: var(--branco);
+            padding: 18px 18px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            position: relative;
+        }
+        .cartao.reserva { background: var(--branco); color: var(--preto); border: 2px solid var(--preto); }
+        .numero { font-family: var(--titulo); font-size: 5.2rem; line-height: 0.9; margin-bottom: 8px; }
+        .nome { font-size: 1.25rem; font-weight: 700; }
+        .posicao { color: #bdbdbd; }
+        .cartao.reserva .posicao { color: var(--cinza); }
+        .situacao {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            font-size: 0.85rem;
+            font-weight: 700;
+            padding: 3px 10px;
+            background: var(--branco);
+            color: var(--preto);
+        }
+        .cartao.reserva .situacao { background: var(--preto); color: var(--branco); }
+        .acoes { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+        .cartao .acoes button { padding: 7px 11px; font-size: 0.9rem; }
+        .cartao:not(.reserva) button { background: transparent; color: var(--branco); border-color: var(--branco); }
+        .cartao:not(.reserva) button:hover { background: var(--branco); color: var(--preto); }
+        .cartao:not(.reserva) button.perigo { color: #ff6b81; border-color: #ff6b81; }
+        .cartao:not(.reserva) button.perigo:hover { background: #ff6b81; color: var(--preto); }
+
+        .vazio {
+            grid-column: 1 / -1;
+            background: var(--branco);
+            border: 2px dashed var(--linha);
+            padding: 30px;
+            text-align: center;
+            color: var(--cinza);
+        }
+
+        /* Janela de edição */
+        dialog {
+            border: 2px solid var(--preto);
+            padding: 22px;
+            width: min(420px, 92vw);
+            font-family: var(--texto);
+        }
+        dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+        .campos-edicao { display: grid; gap: 12px; }
+        .campos-edicao label { display: grid; gap: 4px; font-weight: 600; }
+        .acoes-edicao { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+        @media (max-width: 800px) {
+            form.linha { grid-template-columns: 1fr 1fr; }
+            form.linha input:first-child { grid-column: 1 / -1; }
+            form.linha button { grid-column: 1 / -1; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="conteudo">
+            <h1>Elenco do Corinthians</h1>
+            <p>Times masculino e feminino, cada um com os seus titulares e reservas.</p>
+            <p><a href="/escalacao/" style="color:#fff;font-weight:600">Montar escalação</a></p>
+        </div>
+    </header>
+
+    <main>
+        <section class="painel">
+            <h2>Novo jogador</h2>
+            <form id="formulario" class="linha">
+                <input type="text" id="nome" placeholder="Nome">
+                <select id="posicao">
+                    <option value="">Posição</option>
+                    <option value="Goleiro(a)">Goleiro(a)</option>
+                    <option value="Zagueiro(a)">Zagueiro(a)</option>
+                    <option value="Lateral">Lateral</option>
+                    <option value="Meio-Campista">Meio-Campista</option>
+                    <option value="Atacante">Atacante</option>
+                </select>
+                <input type="number" id="numero" placeholder="Número">
+                <select id="time">
+                    <option value="masculino">Time masculino</option>
+                    <option value="feminino">Time feminino</option>
+                </select>
+                <button type="submit" class="principal">Cadastrar</button>
+            </form>
+            <p id="mensagem" class="erro"></p>
+        </section>
+
+        <div class="abas">
+            <button type="button" class="aba" id="aba-masculino" aria-pressed="true">Masculino</button>
+            <button type="button" class="aba" id="aba-feminino" aria-pressed="false">Feminino</button>
+        </div>
+        <p id="contagem"></p>
+        <ul id="lista"></ul>
+    </main>
+
+    <dialog id="dialogo-edicao">
+        <h2>Editar jogador</h2>
+        <form id="formulario-edicao">
+            <div class="campos-edicao">
+                <label>Nome
+                    <input type="text" id="edit-nome">
+                </label>
+                <label>Posição
+                    <select id="edit-posicao">
+                        <option value="">Posição</option>
+                        <option value="Goleiro(a)">Goleiro(a)</option>
+                        <option value="Zagueiro(a)">Zagueiro(a)</option>
+                        <option value="Lateral">Lateral</option>
+                        <option value="Meio-Campista">Meio-Campista</option>
+                        <option value="Atacante">Atacante</option>
+                    </select>
+                </label>
+                <label>Número
+                    <input type="number" id="edit-numero">
+                </label>
+            </div>
+            <p id="mensagem-edicao" class="erro"></p>
+            <div class="acoes-edicao">
+                <button type="button" id="cancelar-edicao">Cancelar</button>
+                <button type="submit" class="principal">Salvar alterações</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script>
+        const API = "/api/jogadores/";
+        const lista = document.getElementById("lista");
+        const formulario = document.getElementById("formulario");
+        const mensagem = document.getElementById("mensagem");
+        const contagem = document.getElementById("contagem");
+        const seletorTime = document.getElementById("time");
+        const dialogo = document.getElementById("dialogo-edicao");
+        const formularioEdicao = document.getElementById("formulario-edicao");
+        const mensagemEdicao = document.getElementById("mensagem-edicao");
+        const NOMES = { masculino: "Masculino", feminino: "Feminino" };
+
+        let todos = [];
+        let timeAtual = "masculino";
+        let editandoId = null;
+
+        function criar(tag, classe, texto) {
+            const el = document.createElement(tag);
+            if (classe) el.className = classe;
+            if (texto !== undefined) el.textContent = texto;
+            return el;
+        }
+
+        function desenhar() {
+            for (const time in NOMES) {
+                const aba = document.getElementById("aba-" + time);
+                const qtd = todos.filter((j) => j.time === time).length;
+                aba.textContent = NOMES[time] + " (" + qtd + ")";
+                aba.setAttribute("aria-pressed", time === timeAtual);
+            }
+
+            const doTime = todos.filter((j) => j.time === timeAtual);
+            const titulares = doTime.filter((j) => j.titular).length;
+            contagem.textContent = doTime.length + " no elenco, " + titulares + " titulares";
+            lista.innerHTML = "";
+
+            if (doTime.length === 0) {
+                lista.appendChild(criar("li", "vazio",
+                    "Nenhum jogador no time " + NOMES[timeAtual].toLowerCase()
+                    + ". Preencha o formulário acima."));
+                return;
+            }
+
+            for (const jogador of doTime) {
+                const item = criar("li", jogador.titular ? "cartao" : "cartao reserva");
+
+                item.appendChild(criar("span", "situacao",
+                    jogador.titular ? "Titular" : "Reserva"));
+                item.appendChild(criar("div", "numero", jogador.numero));
+                item.appendChild(criar("div", "nome", jogador.nome));
+                item.appendChild(criar("div", "posicao", jogador.posicao));
+
+                const acoes = criar("div", "acoes");
+
+                const botaoTitular = criar("button", "",
+                    jogador.titular ? "Mandar para reserva" : "Promover a titular");
+                botaoTitular.onclick = () => alterarTitular(jogador);
+
+                const botaoEditar = criar("button", "", "Editar");
+                botaoEditar.onclick = () => abrirEdicao(jogador);
+
+                const botaoExcluir = criar("button", "perigo", "Excluir");
+                botaoExcluir.onclick = () => excluirJogador(jogador.id);
+
+                acoes.append(botaoTitular, botaoEditar, botaoExcluir);
+                item.appendChild(acoes);
+                lista.appendChild(item);
+            }
+        }
+
+        async function carregarJogadores() {
+            const resposta = await fetch(API);
+            const dados = await resposta.json();
+            todos = dados.jogadores;
+            desenhar();
+        }
+
+        function trocarTime(time) {
+            timeAtual = time;
+            seletorTime.value = time;
+            desenhar();
+        }
+
+        document.getElementById("aba-masculino").onclick = () => trocarTime("masculino");
+        document.getElementById("aba-feminino").onclick = () => trocarTime("feminino");
+
+        formulario.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            const novoJogador = {
+                nome: document.getElementById("nome").value,
+                posicao: document.getElementById("posicao").value,
+                numero: document.getElementById("numero").value,
+                time: seletorTime.value,
+            };
+            const resposta = await fetch(API, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(novoJogador),
+            });
+            if (resposta.status === 201) {
+                mensagem.textContent = "";
+                formulario.reset();
+                timeAtual = novoJogador.time;
+                seletorTime.value = timeAtual;
+                carregarJogadores();
+            } else {
+                const dados = await resposta.json();
+                mensagem.textContent = dados.erro;
+            }
+        });
+
+        function abrirEdicao(jogador) {
+            editandoId = jogador.id;
+            document.getElementById("edit-nome").value = jogador.nome;
+            document.getElementById("edit-posicao").value = jogador.posicao;
+            document.getElementById("edit-numero").value = jogador.numero;
+            mensagemEdicao.textContent = "";
+            dialogo.showModal();
+        }
+
+        document.getElementById("cancelar-edicao").onclick = () => dialogo.close();
+
+        formularioEdicao.addEventListener("submit", async (evento) => {
+            evento.preventDefault();
+            const alteracoes = {
+                nome: document.getElementById("edit-nome").value,
+                posicao: document.getElementById("edit-posicao").value,
+                numero: document.getElementById("edit-numero").value,
+            };
+            const resposta = await fetch(API + editandoId + "/", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(alteracoes),
+            });
+            if (resposta.status === 200) {
+                dialogo.close();
+                carregarJogadores();
+            } else {
+                const dados = await resposta.json();
+                mensagemEdicao.textContent = dados.erro;
+            }
+        });
+
+        async function alterarTitular(jogador) {
+            await fetch(API + jogador.id + "/", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ titular: !jogador.titular }),
+            });
+            carregarJogadores();
+        }
+
+        async function excluirJogador(id) {
+            if (!confirm("Excluir este jogador?")) {
+                return;
+            }
+            await fetch(API + id + "/", { method: "DELETE" });
+            carregarJogadores();
+        }
+
+        carregarJogadores();
+    </script>
+</body>
+</html>
