@@ -237,7 +237,7 @@
                 <div class="botoes">
                     <button type="button" class="btn" id="btn-desfazer">Desfazer</button>
                     <button type="button" class="btn" id="btn-tirar">Tirar do campo</button>
-                    <button type="button" class="btn" id="btn-auto">Escalação automática</button>
+                    <button type="button" class="btn" id="btn-auto">Completar escalação</button>
                 </div>
             </div>
             <p id="mensagem" class="mensagem" role="status" aria-live="polite"></p>
@@ -274,10 +274,11 @@
     </main>
 
     <script>
-        /* =====================================================
+                /* =====================================================
            1) LÓGICA DA ESCALAÇÃO (não mexe na tela)
            ===================================================== */
         const API = "/api/jogadores/";
+        const LIMITE_TITULARES = 11;
         const FORMACOES = ["4-3-3", "4-4-2", "4-2-3-1", "4-2-4", "3-5-2", "5-3-2", "4-5-1", "3-4-3"];
         const NOMES_TIMES = { masculino: "Masculino", feminino: "Feminino" };
 
@@ -359,6 +360,7 @@
             porTime: { masculino: novoTime(), feminino: novoTime() },
             selecao: null,   // { tipo: "jogador", id } ou { tipo: "posicao", chave }
             mensagem: null,  // { tipo: "ok" | "erro" | "info", texto }
+            ocupado: false,  // true enquanto uma alteração está sendo salva na API
         };
 
         const timeAtual = () => estado.porTime[estado.time];
@@ -366,6 +368,8 @@
         const jogadorPorId = (id) => estado.jogadores.find((j) => j.id === id);
         const posicoesDoTime = (t) => gerarPosicoes(t.formacao);
         const idsTitulares = (t) => new Set(Object.values(t.escalacao));
+        const totalTitulares = (t) => Object.keys(t.escalacao).length;
+        const porNumero = (a, b) => a.numero - b.numero;
 
         function ordemCategoria(posicao) {
             const i = ORDEM.indexOf(posicao);
@@ -378,12 +382,7 @@
                 .filter((j) => !ids.has(j.id))
                 .sort((a, b) => ordemCategoria(a.posicao) - ordemCategoria(b.posicao) || a.numero - b.numero);
         }
-
-        // Ordem usada na escalação inicial: os marcados como titulares no cadastro vêm primeiro.
-        function candidatosPadrao(time) {
-            return doTime(time).slice().sort((a, b) => (b.titular - a.titular) || a.numero - b.numero);
-        }
-
+        
         function nomeCurto(j) {
             const partes = j.nome.trim().split(/\s+/);
             return partes.length > 2 ? partes[0] + " " + partes[partes.length - 1] : j.nome;
@@ -396,29 +395,91 @@
             if (t.historico.length > 50) t.historico.shift();
         }
 
-        function escalarAutomaticamente(time) {
-            const t = estado.porTime[time];
-            t.escalacao = preencher(posicoesDoTime(t), {}, candidatosPadrao(time));
+        /* ---------- Comunicação com a API (o status titular/reserva fica no banco) ---------- */
+        async function enviarTitular(id, valor) {
+            try {
+                const resposta = await fetch(API + id + "/", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ titular: valor }),
+                });
+                const dados = await resposta.json();
+                if (resposta.status !== 200) {
+                    return { ok: false, erro: dados.erro || "Não foi possível salvar a alteração." };
+                }
+                jogadorPorId(id).titular = dados.titular;
+                return { ok: true };
+            } catch (erro) {
+                return { ok: false, erro: "Não foi possível salvar. Confira se o servidor está rodando." };
+            }
         }
 
-        function trocarFormacao(formacao) {
+        // Monta o campo de um time a partir de quem é titular no banco.
+        // Titular que não cabe na formação (ou sem posição válida) volta para a reserva.
+        async function reconciliar(time) {
+            const t = estado.porTime[time];
+            const titulares = doTime(time).filter((j) => j.titular).sort(porNumero);
+            t.escalacao = preencher(posicoesDoTime(t), {}, titulares);
+            const ids = idsTitulares(t);
+            const sobras = titulares.filter((j) => !ids.has(j.id));
+            for (const j of sobras) await enviarTitular(j.id, false);
+            return sobras;
+        }
+
+        async function recarregar() {
+            const resposta = await fetch(API);
+            const dados = await resposta.json();
+            estado.jogadores = dados.jogadores;
+            for (const time in NOMES_TIMES) {
+                await reconciliar(time);
+                estado.porTime[time].historico = [];
+            }
+            estado.selecao = null;
+        }
+
+        // Grava no banco a diferença entre a escalação atual e a nova (quem sai primeiro, depois quem entra,
+        // para nunca passar de 11 titulares) e só então atualiza a tela.
+        async function aplicarEscalacao(nova, formacao, registrarHistorico = true) {
             const t = timeAtual();
-            if (formacao === t.formacao) return;
-            guardarHistorico(t);
+            const antes = idsTitulares(t);
+            const depois = new Set(Object.values(nova));
+            const saem = [...antes].filter((id) => !depois.has(id));
+            const entram = [...depois].filter((id) => !antes.has(id));
+
+            for (const [id, valor] of [...saem.map((i) => [i, false]), ...entram.map((i) => [i, true])]) {
+                const r = await enviarTitular(id, valor);
+                if (!r.ok) {
+                    try { await recarregar(); } catch (e) { /* mantém a mensagem de erro abaixo */ }
+                    dizer("erro", r.erro);
+                    return false;
+                }
+            }
+            if (registrarHistorico) guardarHistorico(t);
+            t.escalacao = nova;
+            if (formacao) t.formacao = formacao;
+            return true;
+        }
+
+        /* ---------- Ações do usuário ---------- */
+        async function trocarFormacao(formacao) {
+            const t = timeAtual();
+                if (formacao === t.formacao) return;
             const atuais = posicoesDoTime(t)
                 .map((p) => jogadorPorId(t.escalacao[p.chave]))
                 .filter(Boolean);
-            t.formacao = formacao;
-            const novas = posicoesDoTime(t);
-            const mantidos = preencher(novas, {}, atuais);
-            t.escalacao = preencher(novas, mantidos, candidatosPadrao(estado.time));
+            const mantidos = preencher(gerarPosicoes(formacao), {}, atuais);
+            const ids = new Set(Object.values(mantidos));
+            const fora = atuais.filter((j) => !ids.has(j.id));
+            if (!(await aplicarEscalacao(mantidos, formacao))) return;
             estado.selecao = null;
-            const vagas = novas.length - Object.keys(t.escalacao).length;
-            dizer("ok", "Formação " + formacao + " aplicada. Os titulares foram redistribuídos nas novas posições."
-                + (vagas ? " Faltam jogadores compatíveis para " + vagas + " vaga(s)." : ""));
+            dizer("ok", "Formação " + formacao + " aplicada."
+                + (fora.length
+                    ? " Sem vaga na nova formação, voltaram para os reservas: "
+                      + fora.map((j) => j.nome).join(", ") + "."
+                    : ""));
         }
 
-        function colocar(jogador, pos) {
+        async function colocar(jogador, pos) {
             const t = timeAtual();
             if (idsTitulares(t).has(jogador.id)) {
                 return dizer("erro", jogador.nome + " já está escalado.");
@@ -427,19 +488,22 @@
                 return dizer("erro", jogador.nome + " é " + jogador.posicao + " e não pode jogar de "
                     + pos.papel + ". Essa posição é de " + pos.categoria + ".");
             }
-            guardarHistorico(t);
+
             const saiuId = t.escalacao[pos.chave];
-            t.escalacao[pos.chave] = jogador.id;
-            estado.selecao = null;
-            if (saiuId !== undefined) {
-                dizer("ok", jogador.nome + " entrou como " + pos.papel + " no lugar de "
-                    + jogadorPorId(saiuId).nome + ", que voltou para os reservas.");
-            } else {
-                dizer("ok", jogador.nome + " foi escalado como " + pos.papel + ".");
+            if (saiuId === undefined && totalTitulares(t) >= LIMITE_TITULARES) {
+                return dizer("erro", "O time já tem " + LIMITE_TITULARES + " titulares. "
+                    + "Substitua um titular ou tire alguém do campo antes de escalar outro jogador.");
             }
+            const saiu = saiuId !== undefined ? jogadorPorId(saiuId) : null;
+            if (!(await aplicarEscalacao({ ...t.escalacao, [pos.chave]: jogador.id }))) return;
+            estado.selecao = null;
+            dizer("ok", saiu
+                ? jogador.nome + " entrou como " + pos.papel + " no lugar de " + saiu.nome
+                    + ", que voltou para os reservas."
+                : jogador.nome + " foi escalado como " + pos.papel + ".");
         }
 
-        function clicarReserva(j) {
+        async function clicarReserva(j) {
             const t = timeAtual();
             const sel = estado.selecao;
             if (sel && sel.tipo === "posicao") {
@@ -459,12 +523,17 @@
             }
             estado.selecao = { tipo: "jogador", id: j.id };
             const livres = compativeis.filter((p) => t.escalacao[p.chave] === undefined);
-            dizer("info", livres.length
-                ? "Escolha no campo a posição de " + j.nome + "."
-                : "Todas as vagas de " + j.posicao + " estão ocupadas. Clique em um titular destacado para substituí-lo.");
+            if (totalTitulares(t) >= LIMITE_TITULARES) {
+                dizer("info", "O time já tem " + LIMITE_TITULARES
+                    + " titulares. Clique em um titular destacado para substituí-lo por " + j.nome + ".");
+            } else {
+                dizer("info", livres.length
+                    ? "Escolha no campo a posição de " + j.nome + "."
+                    : "Todas as vagas de " + j.posicao + " estão ocupadas. Clique em um titular destacado para substituí-lo.");
+            }
         }
 
-        function clicarPosicao(pos) {
+        async function clicarPosicao(pos) {
             const t = timeAtual();
             const sel = estado.selecao;
             if (sel && sel.tipo === "jogador") {
@@ -485,23 +554,37 @@
                 : "Escolha um reserva de " + pos.categoria + " para a posição " + pos.papel + ".");
         }
 
-        function tirarDoCampo() {
+        async function tirarDoCampo() {
             const t = timeAtual();
             const sel = estado.selecao;
-            if (!sel || sel.tipo !== "posicao" || t.escalacao[sel.chave] === undefined) return;
-            guardarHistorico(t);
+        if (!sel || sel.tipo !== "posicao" || t.escalacao[sel.chave] === undefined) return;
             const j = jogadorPorId(t.escalacao[sel.chave]);
-            delete t.escalacao[sel.chave];
+            const nova = { ...t.escalacao };
+            delete nova[sel.chave];
+            if (!(await aplicarEscalacao(nova))) return;
             estado.selecao = null;
             dizer("ok", j.nome + " voltou para os reservas.");
         }
 
-        function desfazer() {
+        // Preenche as vagas livres com reservas compatíveis, sem passar de 11 titulares.
+        async function completarEscalacao() {
             const t = timeAtual();
-            const anterior = t.historico.pop();
+            const nova = preencher(posicoesDoTime(t), t.escalacao, reservasDoTime(estado.time).sort(porNumero));
+            const novos = totalTitulares({ escalacao: nova }) - totalTitulares(t);
+            if (novos === 0) {
+                return dizer("info", "Não há reservas compatíveis para as vagas livres.");
+            }
+            if (!(await aplicarEscalacao(nova))) return;
+            estado.selecao = null;
+            dizer("ok", novos + " jogador(es) escalado(s) nas vagas livres.");
+        }
+
+        async function desfazer() {
+            const t = timeAtual();
+            const anterior = t.historico[t.historico.length - 1];
             if (!anterior) return;
-            t.formacao = anterior.formacao;
-            t.escalacao = anterior.escalacao;
+            if (!(await aplicarEscalacao({ ...anterior.escalacao }, anterior.formacao, false))) return;
+            t.historico.pop();
             estado.selecao = null;
             dizer("ok", "Última alteração desfeita.");
         }
@@ -514,6 +597,18 @@
             if (classe) e.className = classe;
             if (texto !== undefined) e.textContent = texto;
             return e;
+        }
+
+        // Executa uma ação (que pode falar com a API) sem aceitar outro clique enquanto ela não termina.
+        async function executar(acao) {
+            if (estado.ocupado) return;
+            estado.ocupado = true;
+            try {
+                await acao();
+            } finally {
+                estado.ocupado = false;
+                render();
+            }
         }
 
         function botao(texto, pressionado, aoClicar) {
@@ -529,12 +624,11 @@
             cont.innerHTML = "";
             for (const time in NOMES_TIMES) {
                 cont.appendChild(botao(NOMES_TIMES[time] + " (" + doTime(time).length + ")",
-                    time === estado.time, () => {
+                    time === estado.time, () => executar(async () => {
                         estado.time = time;
                         estado.selecao = null;
                         estado.mensagem = null;
-                        render();
-                    }));
+                    })));
             }
         }
 
@@ -543,7 +637,7 @@
             cont.innerHTML = "";
             const atual = timeAtual().formacao;
             for (const f of FORMACOES) {
-                cont.appendChild(botao(f, f === atual, () => { trocarFormacao(f); render(); }));
+                cont.appendChild(botao(f, f === atual, () => executar(() => trocarFormacao(f))));
             }
         }
 
@@ -567,7 +661,7 @@
                 b.setAttribute("aria-label", jogador
                     ? pos.papel + ": " + jogador.nome + ", camisa " + jogador.numero
                     : pos.papel + ": vaga livre");
-                b.onclick = () => { clicarPosicao(pos); render(); };
+                b.onclick = () => executar(() => clicarPosicao(pos));
 
                 b.appendChild(el("span", "disco", jogador ? jogador.numero : pos.papel));
                 if (jogador) {
@@ -617,7 +711,7 @@
                     if (posSel) classes.push(j.posicao === posSel.categoria ? "compat" : "inativa");
                     const b = el("button", classes.join(" "));
                     b.type = "button";
-                    b.onclick = () => { clicarReserva(j); render(); };
+                    b.onclick = () => executar(() => clicarReserva(j));
                     const info = el("span");
                     info.appendChild(el("span", "nome", j.nome));
                     info.appendChild(el("span", "pos", j.posicao));
@@ -631,12 +725,13 @@
         function renderBarra() {
             const t = timeAtual();
             const sel = estado.selecao;
-            const total = posicoesDoTime(t).length;
+            const total = totalTitulares(t);
             document.getElementById("contagem-titulares").textContent =
-                Object.keys(t.escalacao).length + "/" + total + " titulares";
+                total + "/" + LIMITE_TITULARES + " titulares";
             document.getElementById("btn-desfazer").disabled = t.historico.length === 0;
             document.getElementById("btn-tirar").disabled =
                 !(sel && sel.tipo === "posicao" && t.escalacao[sel.chave] !== undefined);
+            document.getElementById("btn-auto").disabled = total >= LIMITE_TITULARES;
 
             const m = document.getElementById("mensagem");
             const msg = estado.mensagem || { tipo: "info",
@@ -653,31 +748,31 @@
             renderBarra();
         }
 
-        document.getElementById("btn-desfazer").onclick = () => { desfazer(); render(); };
-        document.getElementById("btn-tirar").onclick = () => { tirarDoCampo(); render(); };
-        document.getElementById("btn-auto").onclick = () => {
-            const t = timeAtual();
-            guardarHistorico(t);
-            escalarAutomaticamente(estado.time);
-            estado.selecao = null;
-            dizer("ok", "Escalação montada automaticamente com os jogadores cadastrados.");
-            render();
-        };
+        document.getElementById("btn-desfazer").onclick = () => executar(desfazer);
+        document.getElementById("btn-tirar").onclick = () => executar(tirarDoCampo);
+        document.getElementById("btn-auto").onclick = () => executar(completarEscalacao);
 
         async function iniciar() {
+            const avisos = [];
             try {
                 const resposta = await fetch(API);
                 const dados = await resposta.json();
                 estado.jogadores = dados.jogadores;
+                for (const time in NOMES_TIMES) {
+                    const sobras = await reconciliar(time);
+                    if (sobras.length) {
+                        avisos.push("Time " + NOMES_TIMES[time].toLowerCase() + ": "
+                            + sobras.map((j) => j.nome).join(", ")
+                            + " estava(m) marcado(s) como titular, mas não coube(ram) na formação 4-3-3 e voltou(aram) para os reservas.");
+                    }
+                }
             } catch (erro) {
                 dizer("erro", "Não foi possível carregar os jogadores. Confira se o servidor está rodando.");
             }
-            for (const time in NOMES_TIMES) escalarAutomaticamente(time);
-            const t = timeAtual();
-            const vagas = posicoesDoTime(t).length - Object.keys(t.escalacao).length;
-            if (!estado.mensagem && vagas > 0) {
-                dizer("info", "Faltam jogadores cadastrados compatíveis para " + vagas + " vaga(s) do time "
-                    + NOMES_TIMES[estado.time].toLowerCase() + ".");
+            if (avisos.length) {
+                dizer("info", avisos.join(" "));
+            } else if (!estado.mensagem && totalTitulares(timeAtual()) === 0) {
+                dizer("info", "Nenhum titular escalado neste time. Clique em uma posição do campo para escolher um jogador, ou use \"Completar escalação\".");
             }
             render();
         }

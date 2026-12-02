@@ -195,6 +195,7 @@
             <button type="button" class="aba" id="aba-feminino" aria-pressed="false">Feminino</button>
         </div>
         <p id="contagem"></p>
+            <p id="mensagem-lista" class="erro"></p>
         <ul id="lista"></ul>
     </main>
 
@@ -228,10 +229,12 @@
     </dialog>
 
     <script>
-        const API = "/api/jogadores/";
+                const API = "/api/jogadores/";
+        const LIMITE_TITULARES = 11;
         const lista = document.getElementById("lista");
         const formulario = document.getElementById("formulario");
         const mensagem = document.getElementById("mensagem");
+        const mensagemLista = document.getElementById("mensagem-lista");
         const contagem = document.getElementById("contagem");
         const seletorTime = document.getElementById("time");
         const dialogo = document.getElementById("dialogo-edicao");
@@ -250,6 +253,15 @@
             return el;
         }
 
+        // Regras também conferidas aqui para avisar logo; a API continua sendo quem decide.
+        function numeroEmUso(time, numero, ignorarId) {
+            return todos.some((j) => j.time === time && j.numero === numero && j.id !== ignorarId);
+        }
+
+        function contarTitulares(time) {
+            return todos.filter((j) => j.time === time && j.titular).length;
+        }
+
         function desenhar() {
             for (const time in NOMES) {
                 const aba = document.getElementById("aba-" + time);
@@ -259,8 +271,8 @@
             }
 
             const doTime = todos.filter((j) => j.time === timeAtual);
-            const titulares = doTime.filter((j) => j.titular).length;
-            contagem.textContent = doTime.length + " no elenco, " + titulares + " titulares";
+            contagem.textContent = doTime.length + " no elenco, "
+                + contarTitulares(timeAtual) + "/" + LIMITE_TITULARES + " titulares";
             lista.innerHTML = "";
 
             if (doTime.length === 0) {
@@ -307,6 +319,7 @@
         function trocarTime(time) {
             timeAtual = time;
             seletorTime.value = time;
+            mensagemLista.textContent = "";
             desenhar();
         }
 
@@ -321,6 +334,12 @@
                 numero: document.getElementById("numero").value,
                 time: seletorTime.value,
             };
+            const numero = Number(novoJogador.numero);
+            if (novoJogador.numero !== "" && numeroEmUso(novoJogador.time, numero, null)) {
+                mensagem.textContent = "O número " + numero + " já está cadastrado no time "
+                    + novoJogador.time + ".";
+                return;
+            }
             const resposta = await fetch(API, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -356,6 +375,13 @@
                 posicao: document.getElementById("edit-posicao").value,
                 numero: document.getElementById("edit-numero").value,
             };
+            const editado = todos.find((j) => j.id === editandoId);
+            const numero = Number(alteracoes.numero);
+            if (alteracoes.numero !== "" && numeroEmUso(editado.time, numero, editandoId)) {
+                mensagemEdicao.textContent = "O número " + numero + " já está cadastrado no time "
+                    + editado.time + ".";
+                return;
+            }
             const resposta = await fetch(API + editandoId + "/", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
@@ -371,11 +397,22 @@
         });
 
         async function alterarTitular(jogador) {
-            await fetch(API + jogador.id + "/", {
+            mensagemLista.textContent = "";
+            const virandoTitular = !jogador.titular;
+            if (virandoTitular && contarTitulares(jogador.time) >= LIMITE_TITULARES) {
+                mensagemLista.textContent = "O time " + jogador.time + " já tem " + LIMITE_TITULARES
+                    + " titulares. Mande um titular para a reserva antes de escalar outro jogador.";
+                return;
+            }
+            const resposta = await fetch(API + jogador.id + "/", {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ titular: !jogador.titular }),
+                body: JSON.stringify({ titular: virandoTitular }),
             });
+            if (resposta.status !== 200) {
+                const dados = await resposta.json();
+                mensagemLista.textContent = dados.erro;
+            }
             carregarJogadores();
         }
 
